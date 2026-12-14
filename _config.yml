@@ -1,0 +1,14 @@
+title: DDIA study notes
+description: Cheat sheets and diagrams for Designing Data-Intensive Applications (2nd edition, 2026), one chapter at a time.
+baseurl: "/ddia-study"
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  toc_levels: "2..3"
+exclude:
+  - README.md
+  - LICENSE
+  - LICENSE-CONTENT.md
+  - CLAUDE.md
+  - work

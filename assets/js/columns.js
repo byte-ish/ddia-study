@@ -1,0 +1,10 @@
+// Which table columns hold answers, by header text (lower case). The self-test (study.js)
+// blurs these columns; tap a cell to reveal it. New chapters work if their tables use these headers.
+window.ANSWER_COLUMNS = {
+  'what it means': 'q-hook', 'what it does': 'q-hook', 'answer': 'q-hook', 'why': 'q-hook',
+  'tell them apart': 'q-hook', 'operational (oltp)': 'q-hook', 'analytical (olap)': 'q-hook',
+  'what they do': 'q-hook', 'cloud wins when': 'q-hook', 'self-hosting wins when': 'q-hook',
+  'example': 'q-hook', 'cost': 'q-hook', 'cloud computing': 'q-hook', 'supercomputing (hpc)': 'q-hook',
+  'self-hosted': 'q-hook', 'cloud native': 'q-hook',
+  'system of record': 'q-hook', 'derived data': 'q-hook', 'with cloud services': 'q-hook', 'chapter': 'q-hook'
+};

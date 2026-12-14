@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+  {% if page.chapter %}<script src="{{ '/assets/js/columns.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>{% endif %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="site-title" href="{{ '/' | relative_url }}">
+      <svg class="brand" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+      {{ site.title }}
+    </a>
+    <nav aria-label="Site">
+      <a href="{{ '/' | relative_url }}"{% if page.url == '/' %} aria-current="page"{% endif %}>Chapters</a>
+      {% assign chapter_pages = site.pages | where_exp: "p", "p.chapter" | sort: "chapter" %}
+      {% for p in chapter_pages %}<a href="{{ p.url | relative_url }}"{% if page.url == p.url %} aria-current="page"{% endif %}>{{ p.chapter }}. {{ p.nav_title }}</a>{% endfor %}
+    </nav>
+  </header>
+  <div class="page{% if page.chapter %} has-rail{% endif %}">
+    <main class="content" id="main">
+      {{ content }}
+      {% if page.chapter %}{% include chapter-nav.html %}{% endif %}
+    </main>
+    {% if page.chapter %}<aside class="rail" aria-label="On this page"></aside>{% endif %}
+  </div>
+  <footer class="site-footer">
+    <p>Unofficial study notes on <em>Designing Data-Intensive Applications</em>, 2nd edition, by Martin Kleppmann and Chris Riccomini (O’Reilly, 2026). Not affiliated with or endorsed by the authors or O’Reilly. The notes summarise the book in their own words and are no substitute for reading it: <a href="https://dataintensive.net/">dataintensive.net</a>.</p>
+    <p>Notes and diagrams: <a href="https://github.com/byte-ish/ddia-study/blob/main/LICENSE-CONTENT.md">CC BY-NC 4.0</a> (the book itself is not covered) · Site code: <a href="https://github.com/byte-ish/ddia-study/blob/main/LICENSE">MIT</a></p>
+  </footer>
+  {% if page.chapter %}<script src="{{ '/assets/js/study.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% endif %}
+</body>
+</html>
