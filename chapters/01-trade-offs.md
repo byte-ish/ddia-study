@@ -38,11 +38,13 @@ Most data-intensive applications are assembled from standard building blocks, gl
 
 The book's stance: **no approach is fundamentally better than another; everything has pros and cons.** The skill it teaches is asking the right questions to compare data systems for a particular application. A second theme: different teams want very different things from the same data, and often never say so out loud, which causes disagreements about the "right" design.
 
+**Where these ideas come from:** many of them started in **enterprise software**, meaning the needs and practices of big companies and governments, because for a long time only they had data big enough to need sophisticated solutions. Small enough data can simply live in a spreadsheet. Today small companies and startups also handle large data volumes, so the ideas apply to them too.
+
 ### Frontend vs backend
 
 | Term | What it means |
 |---|---|
-| **Frontend** | Client-side code: the browser or mobile app. It usually handles only one user's data. |
+| **Frontend** | Client-side code: the browser or mobile app. It usually handles only one user's data, and sometimes keeps some of it locally on the user's device. |
 | **Backend** | Server-side code that handles requests, usually over HTTP (sometimes WebSocket), on behalf of **all** users. The hardest data problems live here. |
 | **Data infrastructure** | The databases, caches, message queues and similar systems the backend reads from and writes to. |
 | **Stateless application code** | Forgets everything about a request once it has handled it. Anything that must last between requests is kept on the client or in the data infrastructure. |
@@ -157,7 +159,7 @@ At first one database served both kinds of query; SQL handles both well. From th
 | **ETL** | **Extract** from OLTP databases (periodic dump or continuous stream of updates), **transform** into an analysis-friendly schema and clean it, then **load** into the warehouse. |
 | **ELT** | The same, but load first and transform inside the warehouse. |
 | **Data connectors** | Services that pull data out of SaaS products (CRM, email marketing, card processing) through their APIs, because there is no direct database access. Examples: Fivetran, Singer, Airbyte. |
-| **HTAP** | Hybrid transactional/analytical processing: OLTP and analytics in one system without ETL. Often two engines behind one interface. **Does not replace the warehouse**; it helps when one application needs both fast single-record reads and writes and large scans, e.g. fraud detection. |
+| **HTAP** | Hybrid transactional/analytical processing: OLTP and analytics in one system without ETL. Often two engines behind one interface. **Does not replace the warehouse**; it helps when one application needs both fast single-record reads and writes and large scans, e.g. fraud detection. **Why the split survives:** good practice gives each operational service its own database, so a company may have hundreds of them, while analysts need one warehouse that combines them all in a single query. |
 | **Data lake** | A central store of **files in any format**, with no data model or schema imposed: database records (e.g. Avro, Parquet), text, images, video, sensor readings, feature vectors and more. More flexible and usually cheaper than relational storage, because it can sit on object storage. |
 | **Sushi principle** | "Raw data is better": keep data raw in the lake and let each consumer transform it into the form it needs. |
 | **Data pipeline** | The general form of ETL. Sometimes the lake is a stop on the way to the warehouse. |
@@ -248,6 +250,7 @@ This is the build-or-buy question. A common rule of thumb: do in-house what is a
 
 - **On premises** means your own hardware, even if it sits in a rented rack in someone else's datacenter.
 - **IaaS** (infrastructure as a service) means VMs rented from a cloud provider. The software on them is still self-hosted.
+- There are points in between too, such as running your own modified version of open-source software.
 - Deployment tooling such as Kubernetes is deliberately out of the book's scope.
 
 ### When each one wins
@@ -255,7 +258,7 @@ This is the build-or-buy question. A common rule of thumb: do in-house what is a
 | Factor | Cloud wins when | Self-hosting wins when |
 |---|---|---|
 | Skills | You don't yet know how to run the system; hiring and training people to run it is expensive | You already know how to set it up and run it |
-| Load | Load swings a lot, so you can hand unused resources back (analytics: big bursts, then idle) | Load is predictable, so buying your own machines is often cheaper |
+| Load | Load swings a lot, so you can hand unused resources back. Analytics is the classic case: big bursts, then idle, and the faster you want interactive queries answered, the bigger the bursts. The saving matters most for large datasets; for small ones it is minor. | Load is predictable, so buying your own machines is often cheaper |
 | Expertise vs tuning | The provider has learned from running it for many customers | You can configure and tune it for your own workload; a vendor won't customise it for you |
 | Special needs | | You need full control of the hardware (e.g. high-frequency trading), or the system predates the cloud |
 
@@ -268,9 +271,11 @@ This is the build-or-buy question. A common rule of thumb: do in-house what is a
 - A provider in another country can become off limits through sanctions if a political conflict arises.
 - You must trust the provider to keep the data secure, which complicates privacy and security compliance.
 
+**It isn't all or nothing.** Despite these risks, more and more new applications are built on cloud services, and many organisations take a **hybrid** approach, using the cloud for some parts of a system. But the cloud won't replace every in-house system: many older systems predate it, and specialist needs that no cloud service meets still require in-house systems.
+
 ### Cloud native architecture
 
-**Cloud native** means designed to take advantage of cloud services. Systems built cloud native from the ground up have shown better performance on the same hardware, faster recovery from failures, faster scaling to match load, and support for larger datasets.
+Almost any software you could self-host can also be offered as a cloud service, and **managed services** now exist for many popular data systems: the provider runs the same software for you. That is not the same as being **cloud native**, which means designed from the ground up to take advantage of cloud services. It is the cloud native systems that have shown better performance on the same hardware, faster recovery from failures, faster scaling to match load, and support for larger datasets.
 
 | Category | Self-hosted | Cloud native |
 |---|---|---|
@@ -334,7 +339,7 @@ This is the build-or-buy question. A common rule of thumb: do in-house what is a
 
 ### Operations in the cloud era
 
-- **Roles:** database administrators (DBAs) and sysadmins → **DevOps** (developers and operations sharing responsibility) → **SRE**, Google's version of the idea.
+- **Roles:** database administrators (DBAs) and sysadmins → **DevOps** (developers and operations sharing responsibility) → **SRE** (site reliability engineering), Google's version of the idea.
 - **The goal hasn't changed:** deliver services reliably and keep production stable. The tools and processes have.
 - **What DevOps/SRE emphasise:** automation and repeatable processes over one-off manual jobs; ephemeral VMs and services over long-running servers; frequent application updates; learning from incidents; keeping knowledge about the system as people come and go.
 - **A split in roles:** operations teams at infrastructure companies specialise in running one service for many customers, while those customers spend as little effort as possible on infrastructure.
@@ -397,6 +402,8 @@ A **distributed system** is several machines communicating over a network; each 
 
 ### Cloud computing vs supercomputing
 
+Cloud computing isn't the only way to build large-scale systems. **High-performance computing (HPC)**, also called supercomputing, overlaps with it but has different priorities and techniques:
+
 | Aspect | Cloud computing | Supercomputing (HPC) |
 |---|---|---|
 | Typical work | Online services and business data systems that must stay available | Compute-heavy science: weather, climate, molecular dynamics, optimisation, partial differential equations |
@@ -457,6 +464,7 @@ When a design stores personal data, mention retention and deletion: how a delete
 | HTAP vs data warehouse | One application needing fast single-record access and big scans **vs** one company-wide store combining many sources. HTAP doesn't replace the warehouse. |
 | System of record vs derived data | Authoritative, written first, each fact once **vs** a redundant copy you can rebuild, kept for faster reads |
 | Local disk vs virtual disk vs object store | Throwaway cache on the VM **vs** network block device such as EBS (a network call per I/O) **vs** a service for large files such as S3 |
+| Managed service vs cloud native | The provider runs ordinary self-hostable software for you **vs** a system designed for the cloud from the ground up (e.g. Aurora, Snowflake), which is where the performance, recovery and scaling gains come from |
 | On premises vs IaaS | Your own hardware (even in a rented rack) **vs** VMs rented from a cloud. Either way, you self-host the software. |
 | SOA vs microservices | Microservices refine SOA: one purpose, one team, its own database per service |
 | Serverless vs "no servers" | There are still servers; you just don't manage them or pay for idle time |
@@ -475,7 +483,10 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | What's the difference between a data warehouse and a data lake? | A warehouse is a relational, SQL-queried copy shaped for BI. A lake holds files in any format with no imposed schema, mainly for data scientists, and is usually cheaper. |
 | What is the sushi principle? | "Raw data is better": keep data raw and let each consumer transform it for its own needs. |
 | How do you tell whether a database is a system of record? | It is where data is written first and it holds the authoritative version. That depends on how it's used, not on the product. |
+| Why do companies keep a separate warehouse even though HTAP exists? | Each operational service should have its own database, so there may be hundreds; analysts need one warehouse that combines them in a single query. HTAP helps one application that needs both workloads. |
 | Give two situations where self-hosting is likely cheaper than the cloud. | The team already knows how to run the system, and the load is predictable. |
+| Why does the cloud save more money on large analytical datasets than on small ones? | Fast interactive queries over lots of data need many resources in short bursts, then sit idle. In the cloud you hand them back; with small datasets the bursts are small, so the saving is minor. |
+| What's the difference between a managed service and a cloud native system? | A managed service is ordinary self-hostable software that the provider runs for you. A cloud native system is designed for the cloud from the start, which is what brings the performance, recovery and scaling gains. |
 | Why do cloud native databases avoid virtual block disks? | Emulating a disk adds overhead, and every I/O becomes a network call, so network glitches hurt. They use object storage for large blocks plus a separate service for small values. |
 | What does "capacity planning becomes financial planning" mean? | With metered billing you no longer buy disks in advance, but you must track what you use and pay for. Performance tuning becomes cost tuning. |
 | Name three costs of going distributed. | Any of: requests can fail or time out with an unknown outcome; network calls are slow; troubleshooting is hard (needs observability); keeping data consistent across services' databases is your problem. |
@@ -498,7 +509,7 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | Fault tolerance through redundancy | 6. Replication |
 | What a transaction really is; distributed transactions | 8. Transactions |
 | Network failures, timeouts and unsafe retries | 9. The Trouble with Distributed Systems |
-| Data pipelines to integrate many systems | 11. Batch Processing |
+| Data pipelines as an approach to data integration across many systems | 11. Batch Processing |
 | Events as streams for analytics | 12. Stream Processing |
 | Ethics, bias and legal compliance | 14. Doing the Right Thing |
 {: .wrap-first}
