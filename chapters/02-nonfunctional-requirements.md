@@ -64,7 +64,7 @@ A deliberately simplified social network in the style of X (formerly Twitter): u
 | Approach | On each read | On each post |
 |---|---|---|
 | **Query on read** (relational tables for users, posts and follows; the client **polls**) | Find everyone the user follows, fetch their recent posts, merge and sort by time, return the latest 1,000. Very expensive for someone following tens of thousands of accounts. | Cheap: insert one row |
-| **Materialised timeline** (precompute; the server **pushes** new posts to online followers) | Cheap: serve the precomputed timeline from a cache | Look up every follower and add the post to each one's timeline, like delivering letters to mailboxes |
+| **Materialised timeline** (precompute; the server **pushes** new posts to online followers, whose clients **subscribe** to the stream of posts being added to their home timeline) | Cheap: serve the precomputed timeline from a cache | Look up every follower and add the post to each one's timeline, like delivering letters to mailboxes |
 {: .wrap-first}
 
 <figure class="diagram">
@@ -130,7 +130,7 @@ This is the classic "design Twitter" question. Lead with the numbers (posts per 
 
 | Term | What it means |
 |---|---|
-| **Response time** | Time from the user making a request until the answer arrives. Measured in seconds, milliseconds or microseconds. *"How long does the home timeline take to load?"* |
+| **Response time** | Time from the user making a request until the answer arrives. Measured in seconds, milliseconds or microseconds. *"How long does the home timeline take to load?"* and *"How long until a new post reaches followers?"* (the 5-second requirement). |
 | **Throughput** | Requests or data volume processed per second ("somethings per second"). For given hardware there is a maximum. *"Posts per second", "timeline writes per second".* |
 | **Scalable** | A system whose maximum throughput can be raised significantly by adding computing resources |
 {: .wrap-first}
@@ -209,6 +209,8 @@ The book uses these words precisely:
 <text class="t-sub" x="24" y="230">The server only sees the middle. Queueing doesn't count as service time, so measure response time on the client side.</text>
 </svg>
 </figure>
+
+**Reading the book's diagrams:** the book's own version of this picture introduces a style it uses throughout. **Time flows left to right, each communicating node is a horizontal line, and each request or response is a thick diagonal arrow** from one node to another. Expect many of these in the chapters on replication and distributed systems.
 
 **Why the same request takes different times:** a context switch to a background process, a lost network packet and TCP retransmission, a garbage collection pause, a page fault that forces a disk read, even mechanical vibration in the server rack. **Queueing causes much of the variation** (Chapter 9 covers timeouts and unbounded delays).
 
