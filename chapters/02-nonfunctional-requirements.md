@@ -218,8 +218,8 @@ Response time is a **distribution**, not a single number.
 
 | Measure | What it means |
 |---|---|
-| **Mean (average)** | Sum of all response times ÷ number of requests. Useful for estimating throughput limits, but it doesn't tell you how many users actually waited that long. |
-| **Median (p50)** | Sort response times from fastest to slowest and take the halfway point. A median of 200 ms means half of requests take under 200 ms and half take longer. A good "typical wait". |
+| **Mean (average, arithmetic mean)** | Sum of all response times ÷ number of requests. Useful for estimating throughput limits, but it doesn't tell you how many users actually waited that long. |
+| **Median (p50, the 50th percentile)** | Sort response times from fastest to slowest and take the halfway point. A median of 200 ms means half of requests take under 200 ms and half take longer. A good "typical wait". |
 | **p95, p99, p999** | The 95th, 99th and 99.9th percentiles show how bad the outliers are. A p95 of 1.5 s means 95 in 100 requests take under 1.5 s and 5 in 100 take 1.5 s or more. |
 | **Tail latencies** | The high percentiles. They matter because they shape how users experience the service. |
 {: .wrap-first}
