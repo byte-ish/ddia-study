@@ -6,5 +6,7 @@ window.ANSWER_COLUMNS = {
   'what they do': 'q-hook', 'cloud wins when': 'q-hook', 'self-hosting wins when': 'q-hook',
   'example': 'q-hook', 'cost': 'q-hook', 'cloud computing': 'q-hook', 'supercomputing (hpc)': 'q-hook',
   'self-hosted': 'q-hook', 'cloud native': 'q-hook',
-  'system of record': 'q-hook', 'derived data': 'q-hook', 'with cloud services': 'q-hook', 'chapter': 'q-hook'
+  'system of record': 'q-hook', 'derived data': 'q-hook', 'with cloud services': 'q-hook', 'chapter': 'q-hook',
+  'value': 'q-hook', 'on each read': 'q-hook', 'on each post': 'q-hook', 'how often it fails': 'q-hook',
+  'what happened': 'q-hook', 'claim': 'q-hook', 'how it works': 'q-hook', 'limits': 'q-hook'
 };
