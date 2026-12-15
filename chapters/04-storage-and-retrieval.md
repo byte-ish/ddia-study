@@ -338,10 +338,10 @@ The **B-tree** (introduced in **1970**, called "ubiquitous" within a decade) is 
 | **Write amplification** | Usually **lower**: no whole-page rewrites, and SSTable blocks compress well | Every write goes **at least twice** (WAL + page), sometimes a whole page for a few changed bytes |
 | **Latency under heavy writes** | **Spikes** if compaction can't keep up and the memtable fills; engines such as RocksDB apply **backpressure**, pausing reads and writes until it's flushed | No compaction to fall behind |
 | **Disk space** | Little fragmentation and good compression, so often smaller files. Old values linger until compacted (little overhead with leveled, more with size-tiered). | **Fragments** over time: freed pages sit mid-file and can't easily go back to the OS. Needs a background tidy-up such as PostgreSQL's **vacuum**. |
-| **Really deleting data** | A deleted record may survive in higher levels until its tombstone works through every level, which can take a long time (a concern for data-protection rules) | Overwritten in place |
 | **Snapshots** (backups, test copies) | Easy: flush the memtable and note which immutable files exist; keep them instead of copying | Hard to do efficiently when pages are overwritten |
 {: .wrap-first}
 
+- **Really deleting data is slower in LSM engines.** A deleted record can survive in higher levels until its tombstone has worked through every compaction level, which may take a long time. That matters when data must provably be gone (data-protection rules); specialist engine designs propagate deletes faster.
 - **Read throughput:** modern **NVMe SSDs** (on the fast **PCIe** bus rather than SATA) serve many reads in parallel. Both designs can achieve high read throughput, if the engine is built to exploit that parallelism.
 
 ### Sequential vs random writes, even on SSDs
