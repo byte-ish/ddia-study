@@ -12,5 +12,8 @@ window.ANSWER_COLUMNS = {
   'natural fit': 'q-hook', 'normalised': 'q-hook', 'denormalised': 'q-hook', 'document model': 'q-hook',
   'relational model': 'q-hook', 'used by': 'q-hook', 'vertices': 'q-hook', 'edges': 'q-hook',
   'classic algorithm': 'q-hook', 'what it has': 'q-hook', 'detail': 'q-hook', 'mitigation': 'q-hook',
-  'event sourcing log': 'q-hook', 'fact table': 'q-hook', 'best when': 'q-hook', 'weak at': 'q-hook'
+  'event sourcing log': 'q-hook', 'fact table': 'q-hook', 'best when': 'q-hook', 'weak at': 'q-hook',
+  'lsm-tree': 'q-hook', 'b-tree': 'q-hook', 'row-oriented': 'q-hook', 'column-oriented': 'q-hook',
+  'trade-off': 'q-hook', 'storage answer': 'q-hook', 'strength': 'q-hook', 'query compilation': 'q-hook',
+  'vectorised processing': 'q-hook', 'data cube weakness': 'q-hook'
 };
