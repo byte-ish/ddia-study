@@ -430,7 +430,7 @@ Every structure so far works around the awkwardness of disks. We put up with dis
 ## 7. Storage for analytics: column-oriented storage
 {: .era-7}
 
-Data warehouses are usually relational, because SQL suits analytics (and BI tools generate SQL for **drill-down** and **slicing and dicing**). They look like OLTP databases from outside, but inside they are built for very different queries. **HTAP** products (SQL Server, SAP HANA, SingleStore) offer both, increasingly as **two separate engines behind one SQL interface**.
+Data warehouses are usually relational, because SQL suits analytics (and BI tools generate SQL for **drill-down** and **slicing and dicing**). They look like OLTP databases from outside, since both speak SQL, but inside they are built for very different queries. That is why many vendors now build for **transactions or analytics, not both**. Even **HTAP** products that offer both (SQL Server, SAP HANA, SingleStore) are increasingly **two separate engines behind one SQL interface**.
 
 ### Cloud data warehouses
 
@@ -443,7 +443,7 @@ Data warehouses are usually relational, because SQL suits analytics (and BI tool
 | **Query engine** (Trino, DataFusion, Presto) | Parses SQL, optimises it into an execution plan, and runs it, usually as parallel distributed tasks, built in or on Spark or Flink |
 | **Storage format** (Parquet, ORC, Lance, Nimble) | How a table's rows are encoded as bytes in a file in object storage or a distributed filesystem, readable by other tools too |
 | **Table format** (Apache Iceberg, Delta) | Parquet files are immutable, so a table format records **which files make up a table** and its schema, enabling inserts and deletes, **time travel** (query the table as it was), GC and even transactions |
-| **Data catalog** (Polaris, Unity Catalog, Iceberg's catalog) | Records **which tables a database contains**; creates, renames and drops tables. Usually a standalone service with a REST API, so data discovery and governance tools can read its metadata too. |
+| **Data catalog** (Polaris, Unity Catalog, Iceberg's catalog) | Records **which tables a database contains**; creates, renames and drops tables. Usually a standalone service with a REST API (Iceberg's catalog can also run inside the client). Query engines consult it whenever they read or write tables, and because it is separate from the engine, data discovery and governance tools can read its metadata too. |
 {: .wrap-first}
 
 ### Rows vs columns
@@ -474,7 +474,7 @@ GROUP BY d.is_weekend, p.milk;
 
 ### Column compression and bitmaps
 
-Columns are full of repeated values, which compress well. A favourite warehouse technique is **bitmap encoding**:
+Columns are full of repeated values, which compress well, and **each column can use whichever compression technique suits its data**. A favourite warehouse technique is **bitmap encoding**:
 
 | Term | What it means |
 |---|---|
@@ -633,6 +633,20 @@ Both exploit how modern CPUs work:
 | **Materialised aggregates** | A materialised view of aggregates many queries use (COUNT, SUM, AVG, MIN, MAX), so they aren't recomputed from raw data every time |
 | **Data cube** (OLAP cube) | A materialised grid of **aggregates** (SUM, COUNT, AVG…) grouped by dimensions: e.g. sales per date × product, plus totals along each row and column. Real cubes have more dimensions (date, product, store, promotion, customer), but the idea is the same. |
 {: .wrap-first}
+
+A two-dimensional slice of a cube for the coffee chain: cups sold (the SUM of `quantity`) by date and drink.
+
+| Cups sold | Latte | Mocha | Tea | **All drinks** |
+|---|---|---|---|---|
+| **Mon 2 Mar** | 120 | 45 | 30 | **195** |
+| **Tue 3 Mar** | 110 | 50 | 35 | **195** |
+| **Wed 4 Mar** | 135 | 40 | 25 | **200** |
+| **All dates** | **365** | **135** | **90** | **590** |
+{: .wrap-first}
+
+- Each inner cell is the total for one **date + drink** combination, computed once and stored.
+- The **All drinks** column sums each row: sales **by date, whatever the drink**. The **All dates** row sums each column: sales **by drink, whatever the date**. Each total has **one dimension summed away**.
+- A real fact table has more dimensions (date, drink, store, promotion, customer), so the cube becomes a **hypercube**, but it is summarised the same way, one dimension at a time. "Lattes sold in all of March" is then one lookup.
 
 | Data cube strength | Data cube weakness |
 |---|---|
