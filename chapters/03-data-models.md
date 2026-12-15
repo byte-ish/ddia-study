@@ -141,7 +141,7 @@ Should a profile store its region as the text `"Greater Manchester, England"` or
 |---|---|---|
 | **Writes** | Faster: one copy to update | Slower: every copy to update, more disk |
 | **Reads** | Slower: needs joins | Faster: fewer joins |
-| **Consistency** | Easy: nothing to keep in step | You need a process to update redundant copies, and a plan for crashes halfway through (atomic transactions, Chapter 8; stream processing, Chapter 12) |
+| **Consistency** | Easy: nothing to keep in step | You need a process to update redundant copies, and a plan for crashes halfway through: atomic transactions (Chapter 8), though **not every database can update several documents atomically**, or stream processing (Chapter 12) |
 | **Typical home** | OLTP, where both reads and updates must be fast; small and medium systems, where joins are affordable | Analytics, where updates come in bulk and read speed dominates; very large systems where joins get expensive |
 {: .wrap-first}
 
@@ -166,6 +166,8 @@ Whenever you propose denormalising, say who keeps the copies in step (a fan-out 
 
 ## 4. One-to-many, many-to-one, many-to-many
 {: .era-4}
+
+**Where many-to-many comes from.** A profile that stores each employer as plain text (`"organisation": "Acme Ltd"`) is denormalised: many profiles repeat the same name, with nothing linking them. Now suppose each employer should also show its logo. Either copy the logo URL into every profile that mentions the company (self-contained, but changing the logo means finding every copy), or make the company **an entity of its own**, with its name, logo and other details stored once, and have each profile reference it by ID. Choose the second, and people and companies are now linked **many-to-many**.
 
 | Relationship | Example | Natural fit |
 |---|---|---|
@@ -635,7 +637,27 @@ india_to_europe(P) :- moved(P, "India", "Europe").
 ```
 
 - Cypher and SPARQL jump straight to the answer. Datalog **builds it up one rule at a time**, each rule able to use the others, much as code is split into functions that call each other.
-- Applying the first two rules repeatedly fills the `inside` table with every location contained in every other: Pune is inside Maharashtra, so it's inside India, so it's inside Asia.
+- **Graph edges become two-column tables.** Each kind of edge is its own join table, one row per edge:
+
+```
+location(1, "Asia", "continent").    within(2, 1).   /* India is in Asia */
+location(2, "India", "country").     within(3, 2).   /* Maharashtra is in India */
+location(3, "Maharashtra", "state"). within(4, 3).   /* Pune is in Maharashtra */
+location(4, "Pune", "city").
+person(100, "Asha").                 born_in(100, 4).
+```
+
+- **How the answer is worked out.** The rules are applied over and over, and each application adds new derived facts. Tracing how the system learns which places are inside Asia:
+
+| Step | Rule used | Matches | New derived fact |
+|---|---|---|---|
+| 1 | Rule 1 (a place is inside itself) | `location(1, "Asia", _)` | `inside(1, "Asia")` |
+| 2 | Rule 2 (inside the parent) | `within(2, 1)` + `inside(1, "Asia")` | `inside(2, "Asia")`: India |
+| 3 | Rule 2 | `within(3, 2)` + `inside(2, "Asia")` | `inside(3, "Asia")`: Maharashtra |
+| 4 | Rule 2 | `within(4, 3)` + `inside(3, "Asia")` | `inside(4, "Asia")`: Pune |
+{: .wrap-first}
+
+- Repeating rules 1 and 2 like this fills `inside` with every place contained in every other. Rule 3 then joins people to those places through `born_in` and `lives_in`, and rule 4 picks out India → Europe.
 
 ### GraphQL
 
@@ -908,6 +930,7 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | Give three reasons to store a region as an ID. | Any three of: consistent spelling; no ambiguity between same-named places; one place to update; localisation; better search via the region hierarchy. |
 | Normalised or denormalised: which is faster to write, which to read? | Normalised writes faster (one copy); denormalised reads faster (fewer joins). |
 | Why does X store only IDs in materialised timelines? | Likes, usernames and photos change often, so copies would go stale; copying them would also cost a lot of storage. IDs are hydrated at read time. |
+| How does turning plain text into an entity create a many-to-many relationship? | Once a company (say) is its own record referenced by ID instead of a name copied into each profile, a person links to many companies and a company to many people. |
 | How does a relational database model many-to-many? | A join (associative) table, with indexes on both ID columns so it can be queried in both directions. |
 | In a star schema, what is a fact table and what are dimensions? | Facts: one row per event (e.g. a sale). Dimensions: tables describing who, what, where, when, how and why of the event. |
 | Why are dates often a dimension table? | So extra facts about dates, such as public holidays, can be stored and queried. |
@@ -919,6 +942,7 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | Why is a graph query hard in plain SQL? | Each hop is a join and the number of hops isn't known in advance; you need recursive CTEs (`WITH RECURSIVE`). |
 | What does `WITHIN*0..` mean in Cypher? | Follow WITHIN edges zero or more times, like `*` in a regular expression. |
 | In a triple, when is the predicate a property and when an edge? | Property when the object is a value (string, number); edge when the object is another vertex. |
+| Why is denormalising riskier in some document databases? | Keeping copies consistent through a crash needs atomic updates, and not every database can update several documents atomically. |
 | How does Datalog express recursion? | A rule that refers to itself, e.g. a place is inside X if its parent is inside X. |
 | Why can't GraphQL do recursive queries? | Queries come from untrusted clients, so expensive operations are ruled out to avoid denial of service. |
 | What must every materialised view in event sourcing agree on? | Processing the events in exactly the same order as the log. |

@@ -15,5 +15,5 @@ window.ANSWER_COLUMNS = {
   'event sourcing log': 'q-hook', 'fact table': 'q-hook', 'best when': 'q-hook', 'weak at': 'q-hook',
   'lsm-tree': 'q-hook', 'b-tree': 'q-hook', 'row-oriented': 'q-hook', 'column-oriented': 'q-hook',
   'trade-off': 'q-hook', 'storage answer': 'q-hook', 'strength': 'q-hook', 'query compilation': 'q-hook',
-  'vectorised processing': 'q-hook', 'data cube weakness': 'q-hook'
+  'vectorised processing': 'q-hook', 'data cube weakness': 'q-hook', 'new derived fact': 'q-hook'
 };
