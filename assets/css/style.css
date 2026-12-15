@@ -499,3 +499,9 @@ a.card:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgb(16 24 40 /
   text-transform: uppercase;
   color: var(--era, var(--accent));
 }
+
+/* Code samples (Chapter 3 onwards) */
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; background: #f2f4f7; padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: #f8f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 0.85rem 1rem; overflow-x: auto; line-height: 1.5; margin: 1rem 0; }
+pre code { background: none; padding: 0; font-size: 0.84rem; white-space: pre; }
+div.highlight, figure.highlight { margin: 0; }

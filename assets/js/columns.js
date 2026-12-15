@@ -8,5 +8,9 @@ window.ANSWER_COLUMNS = {
   'self-hosted': 'q-hook', 'cloud native': 'q-hook',
   'system of record': 'q-hook', 'derived data': 'q-hook', 'with cloud services': 'q-hook', 'chapter': 'q-hook',
   'value': 'q-hook', 'on each read': 'q-hook', 'on each post': 'q-hook', 'how often it fails': 'q-hook',
-  'what happened': 'q-hook', 'claim': 'q-hook', 'how it works': 'q-hook', 'limits': 'q-hook'
+  'what happened': 'q-hook', 'claim': 'q-hook', 'how it works': 'q-hook', 'limits': 'q-hook',
+  'natural fit': 'q-hook', 'normalised': 'q-hook', 'denormalised': 'q-hook', 'document model': 'q-hook',
+  'relational model': 'q-hook', 'used by': 'q-hook', 'vertices': 'q-hook', 'edges': 'q-hook',
+  'classic algorithm': 'q-hook', 'what it has': 'q-hook', 'detail': 'q-hook', 'mitigation': 'q-hook',
+  'event sourcing log': 'q-hook', 'fact table': 'q-hook', 'best when': 'q-hook', 'weak at': 'q-hook'
 };
