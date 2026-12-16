@@ -146,7 +146,7 @@ A distributed database spreads data across nodes in two ways:
 ## 4. Sharding by key range
 {: .era-4}
 
-**Goal of any scheme:** spread data **and query load** evenly, so 10 nodes handle 10 times the data and throughput of one, and **rebalance** when nodes are added or removed. You need an algorithm from **partition key** to shard: in a key-value store, usually the key or its first part; in a relational table, a column (not necessarily the primary key).
+**Goal of any scheme:** spread data **and query load** evenly, so 10 nodes handle 10 times the data and throughput of one, and **rebalance** when nodes are added or removed. You need an algorithm from **partition key** to shard: in a key-value store, usually the key or its first part; in a relational table, a column (not necessarily the primary key). The algorithm must also make **rebalancing** possible, so hot spots can be relieved.
 
 | Term | What it means |
 |---|---|
@@ -288,17 +288,93 @@ def shard_for(key: str, num_shards: int = 1000) -> int:
 | Approach | How it works | Trade-off |
 |---|---|---|
 | **Hash mod N** | `hash(key) % N` picks one of N nodes | Change N and **most keys move** (3 → 4 nodes: about 75%). Easy to compute, terrible to rebalance. |
-| **Fixed number of shards** | Create **many more shards than nodes** from the start (e.g. 1,000 shards on 10 nodes, 100 each); `hash(key) % 1000` picks the shard; the system tracks **shard → node** separately. A new node takes whole shards from the others. | Only **whole shards move** (cheaper than splitting). Reads and writes use the **old assignment** until a transfer finishes. **Can't have more nodes than shards**; a wrong guess means expensive **resharding**, sometimes with downtime. |
+| **Fixed number of shards** | Create **many more shards than nodes** from the start (e.g. 1,000 shards on 10 nodes, 100 each); `hash(key) % 1000` picks the shard; the system tracks **shard → node** separately. A new node takes whole shards from the others; a removed node's shards are handed out in reverse. | Only **whole shards move** (cheaper than splitting). Reads and writes use the **old assignment** until a transfer finishes. **Can't have more nodes than shards**; a wrong guess means expensive **resharding**, sometimes with downtime. |
 | **Hash range** | Each shard owns a **contiguous range of hash values**, e.g. with a 16-bit hash (0–65,535): 0–16,383 to shard 0, 16,384–32,767 to shard 1, and so on | Shards **split** when too big or busy, so their number adapts to the data. **Range queries on the partition key are inefficient**, because its keys are scattered across shards. |
 {: .wrap-first}
 
 - **Choosing the shard count:** pick one **divisible by many numbers**, so data splits evenly over various node counts (not only powers of 2). Give **more shards to more powerful nodes** to handle mixed hardware.
 - **Fixed shards are used by** Citus (PostgreSQL sharding), Riak, Elasticsearch and Couchbase. They work if you can estimate the number of shards needed up front.
 - **Sizing problem:** each shard holds a fixed **fraction** of the data, so shards grow with the dataset. Too big: rebalancing and recovery from node failures become expensive. Too small: too much overhead. It's hard to stay "just right" if the dataset size varies a lot.
-- **Hash range keeps compound keys useful:** if the key has several columns and only the **first is the partition key**, records sharing it stay in one shard, sorted by the rest, so **range queries on the later columns** are still efficient.
+- **Hash range keeps compound keys useful:** if the key has several columns and only the **first is the partition key**, records sharing it stay in one shard, sorted by the rest, so **range queries on the later columns** are still efficient. For example, in Cassandra-style syntax:
+
+```sql
+-- Partition key: sensor_id (hashed to pick the shard). Within the shard, rows sorted by taken_at.
+CREATE TABLE readings (
+  sensor_id text, taken_at timestamp, value double,
+  PRIMARY KEY ((sensor_id), taken_at)
+);
+
+-- One shard, one sorted range scan:
+SELECT * FROM readings WHERE sensor_id = 'leeds-17' AND taken_at >= '2026-12-01' AND taken_at < '2027-01-01';
+
+-- No partition key: every shard has to be asked
+SELECT * FROM readings WHERE taken_at >= '2026-12-01' AND taken_at < '2027-01-01';
+```
 - **Hash range is used by** YugabyteDB and DynamoDB, and is an option in MongoDB.
 
 **Cassandra and ScyllaDB's variant:** split the hash space into ranges **proportional to the number of nodes** with **random boundaries**: **16 ranges per node** by default in Cassandra, **256** in ScyllaDB. Random ranges vary in size, but with many per node the imbalance **evens out**. A new node takes **parts of several existing ranges** from different nodes: a roughly fair share, with no more data moved than needed.
+
+<figure class="diagram">
+<svg viewBox="0 0 1000 340" role="img" aria-labelledby="c7d6-title c7d6-desc">
+<title id="c7d6-title">Cassandra-style hash ranges: random boundaries, several ranges per node</title>
+<desc id="c7d6-desc">The hash space, here 0 to 1023, is cut at random boundaries into two ranges per node. Before: node 0 owns 0 to 140 and 420 to 600 (320 values), node 1 owns 140 to 310 and 600 to 790 (360), node 2 owns 310 to 420 and 790 to 1024 (344). The ranges are uneven, but each node's total evens out. After node 3 joins, it takes part of one range from each existing node: 250 to 310 from node 1, 520 to 600 from node 0 and 910 to 1024 from node 2, 254 values in total. Totals become node 0: 240, node 1: 300, node 2: 230, node 3: 254, roughly a quarter each, and no other data moves.</desc>
+<text class="t-title" x="24" y="32">Many random ranges per node (Cassandra, ScyllaDB)</text>
+<text class="t-cap" x="24" y="74">HASH SPACE 0–1023 · TWO RANGES PER NODE (CASSANDRA: 16, SCYLLADB: 256)</text>
+<text class="t-head" x="24" y="117">Before</text>
+<text class="t-sub" x="24" y="136">3 nodes</text>
+<rect class="box" x="150.0" y="92" width="109.4" height="44"/>
+<text class="t-sub" x="204.7" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N0</text>
+<rect class="box" x="259.4" y="92" width="132.8" height="44"/>
+<text class="t-sub" x="325.8" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N1</text>
+<rect class="box" x="392.2" y="92" width="85.9" height="44"/>
+<text class="t-sub" x="435.1" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N2</text>
+<rect class="box" x="478.1" y="92" width="140.7" height="44"/>
+<text class="t-sub" x="548.5" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N0</text>
+<rect class="box" x="618.8" y="92" width="148.4" height="44"/>
+<text class="t-sub" x="693.0" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N1</text>
+<rect class="box" x="767.2" y="92" width="182.8" height="44"/>
+<text class="t-sub" x="858.6" y="119" text-anchor="middle" style="fill:#1f2430;font-weight:700">N2</text>
+<text class="t-sub" x="150.0" y="152" text-anchor="middle" style="font-size:11.5px">0</text>
+<text class="t-sub" x="259.4" y="152" text-anchor="middle" style="font-size:11.5px">140</text>
+<text class="t-sub" x="392.2" y="152" text-anchor="middle" style="font-size:11.5px">310</text>
+<text class="t-sub" x="478.1" y="152" text-anchor="middle" style="font-size:11.5px">420</text>
+<text class="t-sub" x="618.8" y="152" text-anchor="middle" style="font-size:11.5px">600</text>
+<text class="t-sub" x="767.2" y="152" text-anchor="middle" style="font-size:11.5px">790</text>
+<text class="t-sub" x="950.0" y="152" text-anchor="middle" style="font-size:11.5px">1024</text>
+<text class="t-head" x="24" y="221">After</text>
+<text class="t-sub" x="24" y="240">node 3 joins</text>
+<rect class="box" x="150.0" y="196" width="109.4" height="44"/>
+<text class="t-sub" x="204.7" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N0</text>
+<rect class="box" x="259.4" y="196" width="85.9" height="44"/>
+<text class="t-sub" x="302.4" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N1</text>
+<rect style="fill:color-mix(in srgb, var(--era-5) 18%, #fff);stroke:var(--era-5);stroke-width:1.5" x="345.3" y="196" width="46.9" height="44"/>
+<text class="t-sub" x="368.8" y="223" text-anchor="middle" style="fill:var(--era-5);font-weight:700">N3</text>
+<rect class="box" x="392.2" y="196" width="85.9" height="44"/>
+<text class="t-sub" x="435.1" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N2</text>
+<rect class="box" x="478.1" y="196" width="78.1" height="44"/>
+<text class="t-sub" x="517.2" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N0</text>
+<rect style="fill:color-mix(in srgb, var(--era-5) 18%, #fff);stroke:var(--era-5);stroke-width:1.5" x="556.2" y="196" width="62.6" height="44"/>
+<text class="t-sub" x="587.5" y="223" text-anchor="middle" style="fill:var(--era-5);font-weight:700">N3</text>
+<rect class="box" x="618.8" y="196" width="148.4" height="44"/>
+<text class="t-sub" x="693.0" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N1</text>
+<rect class="box" x="767.2" y="196" width="93.7" height="44"/>
+<text class="t-sub" x="814.0" y="223" text-anchor="middle" style="fill:#1f2430;font-weight:700">N2</text>
+<rect style="fill:color-mix(in srgb, var(--era-5) 18%, #fff);stroke:var(--era-5);stroke-width:1.5" x="860.9" y="196" width="89.1" height="44"/>
+<text class="t-sub" x="905.5" y="223" text-anchor="middle" style="fill:var(--era-5);font-weight:700">N3</text>
+<text class="t-sub" x="150.0" y="256" text-anchor="middle" style="font-size:11.5px">0</text>
+<text class="t-sub" x="259.4" y="256" text-anchor="middle" style="font-size:11.5px">140</text>
+<text class="t-sub" x="345.3" y="256" text-anchor="middle" style="font-size:11.5px">250</text>
+<text class="t-sub" x="392.2" y="256" text-anchor="middle" style="font-size:11.5px">310</text>
+<text class="t-sub" x="478.1" y="256" text-anchor="middle" style="font-size:11.5px">420</text>
+<text class="t-sub" x="556.2" y="256" text-anchor="middle" style="font-size:11.5px">520</text>
+<text class="t-sub" x="618.8" y="256" text-anchor="middle" style="font-size:11.5px">600</text>
+<text class="t-sub" x="767.2" y="256" text-anchor="middle" style="font-size:11.5px">790</text>
+<text class="t-sub" x="860.9" y="256" text-anchor="middle" style="font-size:11.5px">910</text>
+<text class="t-sub" x="950.0" y="256" text-anchor="middle" style="font-size:11.5px">1024</text>
+<text class="t-sub" x="24" y="296">Before: N0 320, N1 360, N2 344. Ranges are uneven, but with several per node the totals even out.</text>
+<text class="t-sub" x="24" y="320" style="fill:var(--era-5);font-weight:700">After: N3 takes a slice from each node (60 + 80 + 114 = 254). Totals 240 / 300 / 230 / 254; nothing else moves.</text>
+</svg>
+</figure>
 
 ### Partitioning in data warehouses
 
@@ -549,6 +625,18 @@ Sharding is necessary when one machine can no longer store and process all the d
 {: .wrap-first}
 
 - **Best of both:** use the **first part of the key as the partition key** and sort records within the shard by the rest, so range queries over records sharing a partition key stay efficient.
+Picking a scheme, from the chapter's trade-offs:
+
+| Need | Choose | Why |
+|---|---|---|
+| Range scans over the key (time series, sorted IDs) | **Key-range** sharding, with a non-sequential prefix if writes arrive in key order | Neighbouring keys share a shard; a prefix such as sensor ID avoids one hot shard |
+| Even spread of keys you only look up exactly (user or tenant IDs) | **Hash** sharding | Hashing destroys order and evens out skewed keys |
+| Both: many entities, range scans within one | **Compound key**: hashed partition key + sort key | Each entity's records stay together and sorted |
+| A shard count you can predict, and easy node changes | **Fixed number of shards** | Only whole shards move |
+| Data volume you can't predict | **Key-range or hash-range** with splitting | Shard count adapts to the data |
+| Isolation per customer | **One shard (or cell) per tenant** | Load, permission, fault and backup isolation |
+{: .wrap-first}
+
 - **Request routing** sends queries to the right shard; a **coordination service** often tracks the shard → node assignment.
 
 | Secondary index | Write | Read |
@@ -585,6 +673,7 @@ Shards work mostly **independently**, which is what lets sharding scale. But a w
 | Cell vs shard | Services plus storage for a set of tenants, isolated from faults elsewhere **vs** just a slice of data |
 | Request routing vs service discovery | Must reach the node owning the key's shard **vs** any stateless instance will do |
 | Routing tier vs shard-aware client | A separate shard-aware load balancer **vs** clients that know the map and connect directly |
+| Partition key vs cluster columns (BigQuery) | Picks the partition a record goes in **vs** sets the sort order inside the partition |
 | Coordination service vs gossip | Consensus-backed authoritative map **vs** nodes spreading state among themselves, with split brain possible |
 | Local vs global secondary index | Each shard indexes its own records (writes local, reads everywhere) **vs** index sharded by term (reads targeted, writes fan out) |
 | Document-partitioned vs term-partitioned | Another name for a local index **vs** another name for a global index |
@@ -619,12 +708,17 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | How do Cassandra and ScyllaDB split the hash space? | Into ranges with random boundaries, a number per node (16 in Cassandra, 256 in ScyllaDB), so imbalances average out. |
 | What two properties define consistent hashing? | Roughly equal keys per shard, and as few keys as possible move when the number of shards changes. |
 | How do rendezvous and jump hashing differ from the original consistent hashing when a node joins? | The new node takes individual keys from all nodes instead of subranges split from a few. |
+| In BigQuery, what do cluster columns do, and why does clustering help? | Set the sort order within a partition; it speeds range scans and improves compression and filtering. |
+| In Cassandra and ScyllaDB, what happens when a node joins? | It takes parts of several existing ranges from different nodes, a roughly fair share, moving no more data than needed. |
+| What does a fixed number of shards do when a node is removed? | Hands that node's whole shards out to the remaining nodes (the reverse of adding one). |
 | What does adding two random digits to a hot key do, and what does it cost? | Spreads its writes over 100 keys; every read must fetch and merge all 100, and you must track which keys are split. |
 | Why is automatic rebalancing plus automatic failure detection dangerous? | A slow node is presumed dead, its load moves to others, they slow too: a cascading failure. |
 | When is manual rebalancing especially useful? | Before a known surge, such as big sales or popular ticket releases. |
 | How does request routing differ from service discovery? | Only a replica of the key's shard can serve it; service instances are interchangeable. |
 | Name the three request-routing approaches. | Any node that forwards; a routing tier; a shard-aware client. |
 | What does ZooKeeper do in a sharded database? | Holds the authoritative shard-to-node map using consensus, and notifies routers and clients of changes. |
+| How do clients find the routing tier or nodes themselves? | Usually DNS, since those IP addresses change far less often than shard assignments. |
+| What does PostgreSQL mean by partitioning, as opposed to sharding? | Splitting a big table into several files on one machine (fast to drop a partition); sharding splits data across machines. |
 | What's the risk of Riak's gossip approach? | Weaker consistency: parts of the cluster can disagree about a shard's owner (split brain). |
 | With local secondary indexes, why don't more shards raise query throughput? | Every query must still go to every shard. |
 | With a global index, what's still expensive about a single-condition read? | Fetching the records themselves, which may be on every data shard. |
