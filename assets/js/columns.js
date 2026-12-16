@@ -24,5 +24,12 @@ window.ANSWER_COLUMNS = {
   'how concurrent edits merge': 'q-hook', 'where used': 'q-hook', 'effect': 'q-hook', 'leaderless': 'q-hook',
   'single-leader (reading from the leader)': 'q-hook', 'siblings kept afterwards': 'q-hook', 'trade-offs': 'q-hook', 'verdict': 'q-hook', 'choose': 'q-hook',
   'where': 'q-hook', 'cons': 'q-hook', 'when a node is added': 'q-hook', 'upside': 'q-hook', 'downside': 'q-hook',
-  "why it's hard": 'q-hook', 'write': 'q-hook', 'read': 'q-hook'
+  "why it's hard": 'q-hook', 'write': 'q-hook', 'read': 'q-hook',
+  'what it really means': 'q-hook', 'common misreading': 'q-hook', 'meaning': 'q-hook',
+  'why several objects must change together': 'q-hook', 'without it': 'q-hook', 'why it matters': 'q-hook',
+  'visible?': 'q-hook', 'its name for snapshot isolation (or not)': 'q-hook', 'works for write skew?': 'q-hook',
+  'the check': 'q-hook', 'the fix that works': 'q-hook', 'the modern answer': 'q-hook', 'philosophy': 'q-hook',
+  'how ssi detects it': 'q-hook', 'what it is': 'q-hook', 'how well it works': 'q-hook', 'why it hurts': 'q-hook',
+  'dirty reads': 'q-hook', 'read skew': 'q-hook', 'phantom reads': 'q-hook', 'lost updates': 'q-hook',
+  'write skew': 'q-hook', 'prevented by': 'q-hook', 'summary': 'q-hook'
 };
