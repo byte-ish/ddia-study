@@ -70,7 +70,7 @@ Also called **leader-based**, **primary-backup** or **active/passive** replicati
 {: .wrap-first}
 
 - In a **sharded** database each shard has its own single leader, and different shards' leaders can live on different nodes.
-- Used everywhere: PostgreSQL, MySQL, Oracle Data Guard, SQL Server Always On, MongoDB, DynamoDB, Kafka, DRBD block devices, and consensus algorithms like **Raft** (CockroachDB, TiDB, etcd, RabbitMQ quorum queues), which also elect a new leader automatically (Chapter 10).
+- Used everywhere: PostgreSQL, MySQL, Oracle Data Guard, SQL Server Always On, MongoDB, DynamoDB, Kafka, DRBD block devices, some network filesystems, and consensus algorithms like **Raft** (CockroachDB, TiDB, etcd, RabbitMQ quorum queues), which also elect a new leader automatically (Chapter 10).
 - Older documents say *master–slave replication*; the term means the same but is widely considered offensive and should be avoided.
 
 ### Synchronous vs asynchronous
@@ -123,7 +123,7 @@ Also called **leader-based**, **primary-backup** or **active/passive** replicati
 | **Asynchronous** (nonblocking) | The leader sends the change and doesn't wait. Usually followers apply it within a second, but recovery, heavy load or network trouble can put them **minutes** behind. |
 | **All followers synchronous?** | Impractical: **any one outage halts all writes** |
 | **Semi-synchronous** (semisynchronous) | One follower synchronous, the rest asynchronous; if the synchronous one becomes slow or unavailable, an asynchronous one is promoted to synchronous. Guarantees the data is on **at least two nodes**. |
-| **Majority synchronous** | E.g. 3 of 5 replicas (leader included) updated synchronously: a **quorum** (section 8). Common with consensus-based leader election (Chapter 10). |
+| **Majority synchronous** | E.g. 3 of 5 replicas (leader included) updated synchronously: a **quorum** (section 8). Common in eventually consistent systems and in systems with consensus-based leader election (Chapter 10). |
 | **Fully asynchronous** | A confirmed write is **not guaranteed durable**: if the leader dies unrecoverably, unreplicated writes are gone. Still widely used, especially with many or far-flung followers, because the leader never waits. |
 {: .wrap-first}
 
@@ -214,7 +214,7 @@ When a design has a single-leader database, say how failover works and what it c
 |---|---|---|
 | **Statement-based** | The leader ships every write **statement** (`INSERT`, `UPDATE`, `DELETE`); followers execute the SQL as if a client sent it | **Nondeterminism**: `NOW()`, random functions; statements depending on existing data or auto-increment must run in **exactly the same order**; triggers and stored procedures may have different side effects |
 | **Write-ahead log (WAL) shipping** | The leader sends its **WAL** (Chapter 4), the exact log it already writes for crash recovery; followers build byte-identical files. Used by PostgreSQL and Oracle. | Describes **which bytes changed in which disk blocks**, so it's coupled to the storage engine. Leader and followers usually can't run **different versions**, so upgrades need downtime. |
-| **Logical (row-based)** | A separate log of row-level changes, decoupled from storage internals | Little: more log to keep, but it's the most flexible |
+| **Logical (row-based)** | A separate log of row-level changes, decoupled from storage internals | Few: some databases keep it **as well as** the WAL (MySQL's binlog), but it's the most flexible |
 {: .wrap-first}
 
 Statement-based breaks on anything not repeatable, for example:
@@ -805,6 +805,15 @@ Neither client is ever fully up to date, because the other is always writing con
 - The whole collection is a **version vector**. The most interesting variant is the **dotted version vector**, used in **Riak 2.0**.
 - As with the single number, replicas send it to clients on reads and clients send it back on writes (Riak encodes it as a string called the **causal context**). It lets the database tell **overwrites from concurrent writes**.
 - It also makes it safe to **read from one replica and write to another**: siblings may appear, but nothing is lost if they're merged correctly.
+How to compare two version vectors (an illustration, not from the book): one value **supersedes** another if every entry is at least as high; if each has an entry the other lacks, they're **concurrent**. With replicas A and B:
+
+| First value's vector | Second value's vector | Verdict |
+|---|---|---|
+| A:1, B:0 | A:1, B:1 | The second has seen everything the first has, plus a write on B: **it overwrites the first** |
+| A:2, B:0 | A:1, B:1 | Each includes a write the other hasn't seen: **concurrent**, keep both as siblings |
+| A:2, B:0 and A:1, B:1 (both read, merged, written on A) | A:3, B:1 | The merged write is at least as high everywhere: **it overwrites both siblings** |
+{: .wrap-first}
+
 - **Version vector vs vector clock:** often used as synonyms, but subtly different. For **comparing the state of replicas**, the version vector is the right structure.
 
 <div class="hook" markdown="1">
@@ -836,6 +845,17 @@ Simple in concept, **remarkably tricky** in practice: you must think about concu
 - **Consistency models for lag:** **read-after-write** (see your own writes), **monotonic reads** (never back in time) and **consistent prefix reads** (causes before effects).
 - **Converging:** multi-leader and leaderless systems use **version vectors** (or similar) to detect concurrent writes and a resolution algorithm such as a **CRDT** to merge them; LWW and manual resolution are the alternatives.
 - Next, drop the assumption that every replica holds **everything**: sharding (Chapter 7).
+
+Which approach fits, pulling the chapter's trade-offs together:
+
+| Need | Choose | Why |
+|---|---|---|
+| Rules across records: **unique usernames**, **no negative balances**, serialisable transactions | **Single-leader** (or a consensus-based NewSQL database) | One node orders all writes, so the constraint can be checked; multi-leader fundamentally can't |
+| **Low write latency in every region**, or surviving a region or link outage without failover | **Multi-leader**, one leader per region | Writes are local and replicated in the background, at the cost of conflict resolution |
+| Editing **offline** or **real-time collaboration** | **Multi-leader** via a **sync engine** with CRDTs or OT | Every device or tab is a leader; automatic merging makes replicas converge |
+| No failover pauses, tolerance of **slow or gray-failing** nodes, low **tail latency** | **Leaderless** quorums | Requests go to many replicas and use the fastest replies; failure and normal cases are handled alike |
+| **Read throughput** for a read-heavy app | **Single-leader** with many asynchronous followers | Easy to add followers, if the app copes with replication lag (section 5) |
+{: .wrap-first}
 
 <div class="hook" markdown="1">
 **Pick who may accept writes (one, several, any), then pay for it: in failover risk, in conflicts, or in quorum maths.**
@@ -906,10 +926,16 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | With n = 5, how many unavailable nodes can w = 3, r = 3 tolerate? | Two, for both reads and writes. |
 | Name three cases where w + r > n still returns stale data. | Any three of: node restored from a stale replica; rebalancing; read concurrent with write; failed write not rolled back; clock-based LWW drops writes; concurrent writes. |
 | What is request hedging? | Sending to several replicas and using the fastest replies, which cuts tail latency. |
+| What does NewSQL offer that early NoSQL said was impossible at scale? | Strong consistency and transactions together with fault tolerance, high availability and scalability. |
+| What survives a zone outage but not a regional one? | A multi-zone deployment within one region; surviving a regional outage needs multiple regions. |
+| How is DynamoDB different from Dynamo? | Dynamo was leaderless and never released; DynamoDB uses single-leader replication with Multi-Paxos. |
+| What is a gray failure, and why does it favour leaderless systems? | A node that's degraded and slow but not dead; a leader system must decide whether to fail over, while leaderless clients just use faster replicas. |
 | What is a sloppy quorum? | Letting any reachable node accept a write when the key's home nodes can't form a quorum. |
 | When are two operations concurrent? | When neither happens before the other: each was made without knowing about the other. |
 | In the version-number algorithm, which values does a write overwrite? | Those with versions at or below the version the client last read; higher ones are concurrent and kept. |
 | Why are version vectors needed with several replicas? | One counter per key can't capture writes made concurrently on different replicas; you need one per replica per key. |
+| Vectors A:2, B:0 and A:1, B:1: overwrite or concurrent? | Concurrent: each has a write the other hasn't seen, so both are kept as siblings. |
+| You need unique usernames across regions. Which replication approach? | Single-leader (or a consensus-based database): multi-leader can't enforce the rule. |
 {: .wrap-first}
 
 ## Where Chapter 6 points next

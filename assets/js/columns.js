@@ -22,5 +22,5 @@ window.ANSWER_COLUMNS = {
   'what it buys': 'q-hook', 'who accepts writes': 'q-hook', 'what happens': 'q-hook', 'log record contains': 'q-hook',
   'how': 'q-hook', 'single-leader': 'q-hook', 'multi-leader': 'q-hook', 'how writes travel': 'q-hook', 'catch': 'q-hook',
   'how concurrent edits merge': 'q-hook', 'where used': 'q-hook', 'effect': 'q-hook', 'leaderless': 'q-hook',
-  'single-leader (reading from the leader)': 'q-hook', 'siblings kept afterwards': 'q-hook', 'trade-offs': 'q-hook'
+  'single-leader (reading from the leader)': 'q-hook', 'siblings kept afterwards': 'q-hook', 'trade-offs': 'q-hook', 'verdict': 'q-hook', 'choose': 'q-hook'
 };
