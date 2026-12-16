@@ -31,5 +31,6 @@ window.ANSWER_COLUMNS = {
   'the check': 'q-hook', 'the fix that works': 'q-hook', 'the modern answer': 'q-hook', 'philosophy': 'q-hook',
   'how ssi detects it': 'q-hook', 'what it is': 'q-hook', 'how well it works': 'q-hook', 'why it hurts': 'q-hook',
   'dirty reads': 'q-hook', 'read skew': 'q-hook', 'phantom reads': 'q-hook', 'lost updates': 'q-hook',
-  'write skew': 'q-hook', 'prevented by': 'q-hook', 'summary': 'q-hook', 'reach for': 'q-hook'
+  'write skew': 'q-hook', 'prevented by': 'q-hook', 'summary': 'q-hook', 'reach for': 'q-hook',
+  'distributed system': 'q-hook', "what it can't do": 'q-hook', 'limit': 'q-hook', 'telephone network (circuit-switched)': 'q-hook', 'datacentres and the internet (packet-switched)': 'q-hook', 'status': 'q-hook', 'time-of-day clock': 'q-hook', 'monotonic clock': 'q-hook', 'if two nodes think they hold it': 'q-hook', "where it doesn't help": 'q-hook', 'pragmatic guard': 'q-hook', 'assumes': 'q-hook', 'realistic?': 'q-hook', 'statement': 'q-hook', 'safety or liveness?': 'q-hook', 'safety': 'q-hook', 'liveness': 'q-hook', 'how determinism helps': 'q-hook', 'what to remember': 'q-hook'
 };
