@@ -31,5 +31,5 @@ window.ANSWER_COLUMNS = {
   'the check': 'q-hook', 'the fix that works': 'q-hook', 'the modern answer': 'q-hook', 'philosophy': 'q-hook',
   'how ssi detects it': 'q-hook', 'what it is': 'q-hook', 'how well it works': 'q-hook', 'why it hurts': 'q-hook',
   'dirty reads': 'q-hook', 'read skew': 'q-hook', 'phantom reads': 'q-hook', 'lost updates': 'q-hook',
-  'write skew': 'q-hook', 'prevented by': 'q-hook', 'summary': 'q-hook'
+  'write skew': 'q-hook', 'prevented by': 'q-hook', 'summary': 'q-hook', 'reach for': 'q-hook'
 };

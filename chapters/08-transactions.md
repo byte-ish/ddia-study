@@ -46,6 +46,7 @@ Things that go wrong: the database or its hardware fails mid-write; the applicat
 
 - Transactions prevent real damage: the technical cause of the UK **Post Office Horizon scandal** was probably a **lack of ACID transactions** in the accounting system.
 - To decide whether you need them, you have to know exactly what they guarantee and what they cost: the rest of the chapter.
+- The chapter opens with the **Spanner** team's view: rather than always coding around a lack of transactions, it's better to give programmers transactions and let them fix the performance problems of overusing them **when bottlenecks actually appear**.
 
 ### ACID, and BASE
 
@@ -216,6 +217,7 @@ def run_transaction(work, attempts=5):
 
 - Weak isolation has caused real damage: money lost (even **bankrupting a Bitcoin exchange**), auditor investigations, corrupted customer data.
 - "Just use an ACID database for financial data" misses the point: many popular relational databases **default to weak isolation** too.
+- Races need **shared data with at least one writer**: transactions touching different data, or both **read-only**, can always run in parallel safely.
 - **Attackers** can deliberately fire bursts of concurrent requests to exploit races, so prevent them **systematically**.
 - (Much of banking runs on **text files over secure FTP**; there, audit trails and human fraud checks matter more than ACID.)
 
@@ -304,6 +306,7 @@ A few seconds of read skew on a balances page is harmless. It isn't for:
 - The database keeps **several committed versions** of each row, because different transactions may need different moments: **multiversion concurrency control**.
 - **PostgreSQL's way:** every transaction gets an always-increasing **transaction ID (txid)**; each row version has **`inserted_by`** and **`deleted_by`** txids. A delete just sets `deleted_by`; an **update = delete + insert**. A **garbage collection** process removes versions no transaction can see any more. (PostgreSQL txids are **32-bit** and wrap after about 4 billion; the **vacuum** process keeps that from harming data.)
 - All versions live in the same **heap**, linked newest-to-oldest or the other way so queries can walk them.
+- A **long-running** transaction can keep reading versions that others overwrote long ago. Never updating in place, only adding versions, is what makes a consistent snapshot cheap.
 
 **Visibility rules** (how a reader sees a consistent snapshot):
 
@@ -316,6 +319,43 @@ A few seconds of read skew on a balances page is harmless. It isn't for:
 {: .wrap-first}
 
 Put simply, a row version is visible if its **inserter had committed** when the reader started, and it's **not deleted** or its **deleter hadn't committed** by then.
+
+The rules in a few lines of Python, replaying the diagram above. This is a model of the rules, not how PostgreSQL stores them, and it was run to produce the output shown:
+
+```python
+def snapshot(reader, in_progress, aborted):
+    """Return a test: did txid's work count as committed when `reader` started?"""
+    def done_before(txid):
+        return (txid is not None and txid < reader          # rule 2: later txids are ignored
+                and txid not in in_progress                  # rule 1: in progress at our start
+                and txid not in aborted)                     # rule 3: aborted work never counts
+    return done_before
+
+def visible(version, done_before):
+    inserted_by, deleted_by = version
+    return done_before(inserted_by) and not done_before(deleted_by)
+
+versions = {                                   # (inserted_by, deleted_by)
+    "acct 1 £500": (5, 22), "acct 1 £600": (22, None),
+    "acct 2 £500": (5, 22), "acct 2 £400": (22, None),
+}
+readers = {
+    "txn 21 (started before 22)":         snapshot(21, in_progress=set(), aborted=set()),
+    "txn 23 (started while 22 running)":  snapshot(23, in_progress={22}, aborted=set()),
+    "txn 23 (started after 22 committed)": snapshot(23, in_progress=set(), aborted=set()),
+    "txn 23 (22 aborted)":                snapshot(23, in_progress=set(), aborted={22}),
+}
+for name, done_before in readers.items():
+    seen = [v for v, ver in versions.items() if visible(ver, done_before)]
+    print(f"{name:36} sees {', '.join(seen)}")
+```
+
+```text
+txn 21 (started before 22)           sees acct 1 £500, acct 2 £500
+txn 23 (started while 22 running)    sees acct 1 £500, acct 2 £500
+txn 23 (started after 22 committed)  sees acct 1 £600, acct 2 £400
+txn 23 (22 aborted)                  sees acct 1 £500, acct 2 £500
+```
 
 ### Indexes and snapshot isolation
 
@@ -355,7 +395,7 @@ If a design has a long report, backup or consistency check running against a liv
 | **Atomic write operations** | Let the database do the read-modify-write; usually implemented with an **exclusive lock** while it runs, or by running all atomic ops on **one thread**. MongoDB has atomic partial-document updates; Redis atomic data-structure ops. | Not everything fits (free-form text edits need CRDT/OT-style merging, Chapter 6). **ORMs** make it easy to write unsafe read-modify-write code by accident. |
 | **Explicit locking** | `SELECT … FOR UPDATE` locks the rows you're about to change; others wait | Easy to **forget a lock**; locking several objects risks **deadlock** (databases detect it and abort one; retry it) |
 | **Automatic detection** | Let cycles run in parallel; the database **detects a lost update and aborts** one, which then retries. Efficient alongside snapshot isolation: **PostgreSQL repeatable read, Oracle serializable, SQL Server snapshot** do it; **MySQL/InnoDB repeatable read doesn't** (so by some definitions it isn't snapshot isolation). | You must **retry** aborts, but app code needs no special features, so it's less error-prone |
-| **Conditional writes** (compare-and-set) | Update only if the value is still what you read; if not, it has no effect and you retry. Often uses a **version column**: **optimistic locking**. | Check whether it took effect. Under MVCC, the `WHERE` clause of `UPDATE`/`DELETE` usually **can** see other transactions' newer writes, an exception to the visibility rules; whether this is safe depends on the database. |
+| **Conditional writes** (compare-and-set) | Update only if the value is still what you read; if not, it has no effect and you retry. Often uses a **version column**: **optimistic locking**. | Check whether it took effect. Under MVCC, many implementations let the `WHERE` clause of `UPDATE`/`DELETE` see other transactions' newer writes, an exception to the visibility rules; whether this is safe depends on the database. |
 {: .wrap-first}
 
 ```sql
@@ -500,6 +540,38 @@ Used by **VoltDB/H-Store, Redis, Datomic**. It can beat concurrent systems by av
 - Even so, the usual **interactive** style (query, think, query again) spends most of its time on **network round trips** between app and database. With one thread, throughput would be dreadful.
 - So serial systems allow only **single-statement** transactions or **stored procedures**: the whole transaction is sent ahead of time and runs with no network or disk waits.
 
+<figure class="diagram">
+<svg viewBox="0 0 1000 310" role="img" aria-labelledby="c8d6-title c8d6-desc">
+<title id="c8d6-title">Interactive transaction versus stored procedure</title>
+<desc id="c8d6-desc">Left, an interactive transaction: the application sends a SELECT to count keyholders and waits for the result, decides, sends an UPDATE and waits, then sends COMMIT and waits. That is three network round trips, and with only one thread the database would sit idle between them. Right, a stored procedure: the application makes one call, drop_shift for Ben on shift 42. The database runs the whole transaction in memory with no network or disk waits and replies once.</desc>
+<defs><marker id="c8d6-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a3aab6"/></marker></defs>
+<text class="t-title" x="24" y="32">Why serial execution needs stored procedures</text>
+<rect class="box-soft" x="24" y="52" width="466" height="240" rx="12"/>
+<rect class="box-soft" x="510" y="52" width="466" height="240" rx="12"/>
+<text class="t-cap" x="44" y="80" style="fill:var(--era-8)">INTERACTIVE TRANSACTION</text>
+<text class="t-cap" x="530" y="80" style="fill:var(--era-8)">STORED PROCEDURE</text>
+<g style="stroke:#d5d9e0;stroke-width:1.5"><path d="M150 120H470"/><path d="M150 190H470"/><path d="M640 120H956"/><path d="M640 190H956"/></g>
+<text class="t-head" x="44" y="125">App</text><text class="t-head" x="44" y="195">Database</text>
+<text class="t-head" x="530" y="125">App</text><text class="t-head" x="530" y="195">Database</text>
+<g class="wire">
+<path d="M170 124L198 184" marker-end="url(#c8d6-arrow)"/><path d="M202 186L230 126" marker-end="url(#c8d6-arrow)"/>
+<path d="M270 124L298 184" marker-end="url(#c8d6-arrow)"/><path d="M302 186L330 126" marker-end="url(#c8d6-arrow)"/>
+<path d="M370 124L398 184" marker-end="url(#c8d6-arrow)"/><path d="M402 186L430 126" marker-end="url(#c8d6-arrow)"/>
+<path d="M670 124L708 184" marker-end="url(#c8d6-arrow)"/><path d="M802 186L840 126" marker-end="url(#c8d6-arrow)"/>
+</g>
+<g class="t-sub" text-anchor="middle"><text x="200" y="214">SELECT</text><text x="300" y="214">UPDATE</text><text x="400" y="214">COMMIT</text>
+<text x="250" y="108">decides</text></g>
+<rect x="710" y="182" width="90" height="16" rx="4" style="fill:color-mix(in srgb, var(--era-8) 16%, #fff);stroke:var(--era-8);stroke-width:1.5"/>
+<text class="t-sub" x="755" y="218" text-anchor="middle">runs the whole transaction</text>
+<text class="t-sub" x="660" y="106">CALL drop_shift('Ben', 42)</text>
+<text class="t-sub" x="850" y="106">done</text>
+<text class="t-sub" x="44" y="250">Three network round trips. With one thread, the</text>
+<text class="t-sub" x="44" y="270">database would sit idle while it waits for each.</text>
+<text class="t-sub" x="530" y="250">One call: the transaction runs in memory, with</text>
+<text class="t-sub" x="530" y="270">no network or disk waits in the middle.</text>
+</svg>
+</figure>
+
 | Stored procedures' bad reputation | The modern answer |
 |---|---|
 | Vendor languages (Oracle **PL/SQL**, SQL Server **T-SQL**, PostgreSQL **PL/pgSQL**) look archaic and lack libraries (standard since 1999 as **SQL/PSM**) | General-purpose languages: **VoltDB** Java or Groovy, **Datomic** Java or Clojure, **Redis** Lua, **MongoDB** JavaScript |
@@ -511,7 +583,7 @@ Used by **VoltDB/H-Store, Redis, Datomic**. It can beat concurrent systems by av
 - **Still useful** when logic can't live elsewhere: e.g. an app exposing its database through a **GraphQL proxy** can put validation in a stored procedure instead of adding a validation service.
 - **VoltDB replicates by re-running** each stored procedure on every replica, so procedures must be **deterministic** (special APIs for the current time): **state machine replication** (Chapter 10).
 
-**Sharding serial execution:** give each **CPU core its own shard** and throughput scales **linearly**, if each transaction stays within **one shard**. Cross-shard transactions run the procedure **in lockstep** on every shard involved: **VoltDB reports about 1,000 cross-shard writes/second**, orders of magnitude slower and not improved by more machines. Key-value data shards easily; data with many secondary indexes needs a lot of cross-shard coordination.
+**Sharding serial execution:** give each **CPU core its own shard** and throughput scales **linearly**, if each transaction stays within **one shard**. Cross-shard transactions run the procedure **in lockstep** on every shard involved: **VoltDB reports about 1,000 cross-shard writes/second**, orders of magnitude slower and not improved by more machines. Key-value data shards easily; data with many secondary indexes needs a lot of cross-shard coordination. (Newer research is looking for ways to make multi-shard transactions scale better.)
 
 | Serial execution works when… |
 |---|
@@ -628,6 +700,7 @@ When a design has an invariant spanning rows (inventory can't go negative, no do
 
 A **distributed transaction** involves several nodes: several **shards**, or a **global secondary index** on another node. Distributed **concurrency control** is broadly like single-node (serial execution on shards, distributed 2PL, distributed SSI checkers). The new challenge is **atomic commit**.
 
+- With **single-leader replication** a transaction still runs on **one node**, the leader; followers just apply its log of committed writes. "Distributed" means **several nodes take part in the same transaction**.
 - **On one node**, the storage engine makes commit atomic: write the transaction's data durably (e.g. WAL), then append a **commit record**. After a crash, the commit record decides. **Order matters: data first, then commit record**, so one disk controller decides the instant of commit.
 - **On several nodes**, just sending "commit" to each fails: one node hits a **constraint violation**, a request is **lost** and times out, a node **crashes** before its commit record is written.
 - Once committed on one node, it **can't be retracted**: others may already have read it (read committed or stronger). Needed: **all commit or all abort**, the **atomic commitment problem**.
@@ -804,6 +877,23 @@ Transactions are an **abstraction** that lets the app pretend certain concurrenc
 | **Write skew** | A decision based on a read whose **premise is no longer true** by the write | **Only serializable isolation** |
 {: .wrap-first}
 
+### Which fix for which race
+
+Not from the book as a table: the chapter's advice gathered in one place.
+
+| Situation | Reach for | Why |
+|---|---|---|
+| **Incrementing a counter or balance** | An atomic `UPDATE … SET n = n + 1` | No read-modify-write in app code at all |
+| **Read-modify-write with app logic on one row** | `SELECT … FOR UPDATE`, or compare-and-set on a version column | The lock queues the cycles; compare-and-set detects a clash and retries |
+| **Unique value** (username, seat number) | A **uniqueness constraint** | The second insert aborts, at any isolation level |
+| **Rule across rows that exist** (keyholders on a shift) | `SELECT … FOR UPDATE` on the rows the decision reads, or serializable | Locks exactly what the premise depends on |
+| **Check for absence** (no overlapping booking, no overspend) | **Serializable** (SSI, or 2PL with index-range locks); materialised conflicts as a last resort | A phantom: there's no row to lock |
+| **Long report, backup or integrity check on live data** | **Snapshot isolation** | One point in time, without blocking writers |
+| **Multi-leader or leaderless replicas** | **Commutative merges** (CRDTs); avoid LWW | There's no single copy to lock or compare |
+| **Consume a message and write to a database exactly once** | A **message-ID table** in the same database transaction | Idempotent processing without XA |
+| **One transaction across shards of one database** | A database with **internal distributed transactions** | 2PC on a replicated coordinator avoids XA's problems |
+{: .wrap-first}
+
 | Serializable implementation | Summary |
 |---|---|
 | **Actual serial execution** | Simple and effective if transactions are very fast (stored procedures) and throughput fits one core or shards cleanly |
@@ -834,7 +924,7 @@ Transactions are an **abstraction** that lets the app pretend certain concurrenc
 | Read skew vs write skew | Seeing an inconsistent mix of moments **vs** acting on a premise that has changed |
 | Read skew vs hot-spot skew | A timing anomaly (this chapter) **vs** unbalanced load across shards (Chapter 7) |
 | Phantom vs stale read | A write changes which rows **match a search** **vs** a row's value changed after you read it |
-| Read committed vs snapshot isolation | Each statement sees the latest committed data **vs** the whole transaction sees one snapshot from its start |
+| Read committed vs snapshot isolation | Each read sees the latest committed data **vs** the whole transaction sees one snapshot from its start |
 | Snapshot isolation vs repeatable read | A well-defined MVCC level **vs** an SQL-standard name meaning different things per database |
 | Snapshot isolation vs serializable | Prevents read skew, maybe lost updates **vs** prevents everything, including write skew |
 | MVCC vs copy-on-write B-tree | Row versions tagged with txids, filtered by visibility rules **vs** a new tree root per write, each root a snapshot |
@@ -897,6 +987,13 @@ Turn on **Hide answers** in the bar at the top, then try each question before yo
 | What are heuristic decisions in XA? | A participant deciding alone to commit or abort; a euphemism for probably breaking atomicity. |
 | Why do database-internal distributed transactions work better than XA? | Replicated coordinators, direct communication with shards, replicated shards, and integrated concurrency control. |
 | How do you get exactly-once processing without XA? | Record each message ID in the same database transaction as the work, then acknowledge after commit. |
+| When can two transactions never race? | When they touch different data, or when both are read-only. |
+| In single-leader replication, where does a transaction run? | Only on the leader; followers apply its log of committed writes. |
+| Why does one slow transaction hurt serial execution so much? | There's a single thread, so it stalls every other transaction. |
+| What does 2PL do when no index fits a range lock? | Takes a shared lock on the whole table: safe but slow. |
+| Why does a 20-minute coordinator restart hurt unrelated requests? | In-doubt participants keep their row locks, so anything touching those rows is blocked. |
+| What argument opens the chapter, from the Spanner team? | Better to give programmers transactions and fix overuse bottlenecks when they arise than always code around their absence. |
+| How does a uniqueness constraint protect the message-ID approach? | If a retry starts before the first attempt has aborted, only one can insert the ID. |
 {: .wrap-first}
 
 ## Where Chapter 8 points next
