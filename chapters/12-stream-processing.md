@@ -438,7 +438,7 @@ Code doing option 3 is an **operator** or **job**. Like batch, it reads input **
 
 ### Incremental view maintenance (IVM)
 
-Databases support materialised views, but usually refresh them by **periodic batch** or on demand (PostgreSQL's `REFRESH MATERIALIZED VIEW`), which has **poor efficiency** (reprocesses everything) and **poor freshness** (stale until the next refresh). **Triggers** can update simple, naturally incremental views (add each sale to its day's revenue row), but many SQL queries can't easily be made incremental.
+Databases support materialised views (Chapter 4's OLAP **data cubes** are one kind), but usually refresh them by **periodic batch** or on demand (PostgreSQL's `REFRESH MATERIALIZED VIEW`), which has **poor efficiency** (reprocesses everything) and **poor freshness** (stale until the next refresh). **Triggers** can update simple, naturally incremental views (add each sale to its day's revenue row), but many SQL queries can't easily be made incremental.
 
 **IVM** converts SQL (or other) queries into **incremental operators** that recompute only what changed, so views can update far more often. **Materialize**, **RisingWave**, **ClickHouse** and **Feldera** ingest event streams, buffer recent events in memory, periodically fold them into on-disk views, and answer reads from both; with SQL and OLAP-style storage they also handle warehouse-scale queries.
 
