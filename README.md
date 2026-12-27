@@ -29,7 +29,7 @@ Unofficial study notes, written in their own words. Read the book: <https://data
    ```
 2. Follow the Chapter 1 page shape: lead, `* TOC {:toc}`, numbered sections tagged `{: .era-N}`, tables whose answer columns use headers listed in `columns.js`, a `.hook` box per section, optional `.interview` boxes, then "Commonly confused", "Test yourself" and "Where this chapter points next".
 3. Write everything in your own words from the book; don't copy its text or figures. Check every outside link responds before publishing.
-4. Change the chapter's card on `index.md` from "Coming later" to a link.
+4. Add or update the chapter's card on `index.md` (all 14 chapters are published).
 
 ## Licence
 
